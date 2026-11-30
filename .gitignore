@@ -1,0 +1,29 @@
+# No data in this repo
+data/
+*.csv
+*.xlsx
+*.parquet
+
+# Anonymization secrets and mappings
+private_do_not_commit/
+*secrets*.json
+.env
+.snowflake/
+connections.toml
+config.toml
+*.p8
+*.pem
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Notebooks and editors
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

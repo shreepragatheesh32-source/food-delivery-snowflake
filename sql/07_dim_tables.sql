@@ -1,13 +1,18 @@
 -- dimension tables
 use schema food_delivery_db.gold;
 
-create or replace table dim_driver as
-select row_number() over (order by driver) as driver_key, driver
-from (select distinct driver from food_delivery_db.silver.deliveries);
+-- drivers and fleets keep their key between runs, new ones get the next number
+create table if not exists dim_driver (driver_key int autoincrement start 1 increment 1 order, driver string);
 
-create or replace table dim_fleet as
-select row_number() over (order by fleet) as fleet_key, fleet
-from (select distinct fleet from food_delivery_db.silver.deliveries);
+insert into dim_driver (driver)
+select distinct driver from food_delivery_db.silver.deliveries
+where driver not in (select driver from dim_driver);
+
+create table if not exists dim_fleet (fleet_key int autoincrement start 1 increment 1 order, fleet string);
+
+insert into dim_fleet (fleet)
+select distinct fleet from food_delivery_db.silver.deliveries
+where fleet not in (select fleet from dim_fleet);
 
 create or replace table dim_date as
 select distinct assigned_at::date as full_date, dayname(full_date) as day_name, dayofweekiso(full_date) as day_number,

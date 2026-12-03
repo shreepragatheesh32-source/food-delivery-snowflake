@@ -1,0 +1,45 @@
+name: Deploy to Snowflake
+
+# Every push that changes the SQL rebuilds silver and gold in Snowflake,
+# then fails if any of the checks in 17_checks.sql don't match.
+on:
+  push:
+    branches: [main]
+    paths: ["sql/**", ".github/workflows/deploy.yml"]
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SNOWFLAKE_ACCOUNT: ${{ secrets.SNOWFLAKE_ACCOUNT }}
+      SNOWFLAKE_USER: github_deployer
+      SNOWFLAKE_AUTHENTICATOR: SNOWFLAKE_JWT
+      SNOWFLAKE_PRIVATE_KEY_RAW: ${{ secrets.SNOWFLAKE_PRIVATE_KEY }}
+      SNOWFLAKE_ROLE: transformer_role
+      SNOWFLAKE_WAREHOUSE: food_delivery_wh
+      SNOWFLAKE_DATABASE: food_delivery_db
+      REPO: food_delivery_db.public.project_repo
+
+    steps:
+      - name: Install Snowflake CLI
+        run: pipx install snowflake-cli==3.32.1
+
+      - name: Pull this commit into Snowflake
+        run: snow git fetch "$REPO" -x
+
+      - name: Rebuild silver and gold
+        run: |
+          for f in 06_clean_deliveries 07_dim_tables 08_fact_deliveries \
+                   09_daily_kpi 10_hourly_kpi 11_promise_kpi 12_driver_kpi \
+                   13_fleet_kpi 14_trip_size_kpi 15_busy_kpi 16_eta_kpi 17_checks; do
+            echo "Running $f"
+            snow sql -x -q "execute immediate from @$REPO/branches/main/sql/$f.sql" > /dev/null
+          done
+
+      - name: Fail if any check failed
+        run: |
+          snow sql -x -q "select check_name, actual, expected from food_delivery_db.gold.checks where actual <> expected"
+          failed=$(snow sql -x -q "select count_if(actual <> expected) as failed from food_delivery_db.gold.checks" --format json | jq '.[0].FAILED')
+          echo "Failed checks: $failed"
+          test "$failed" -eq 0
